@@ -93,7 +93,7 @@ final class CastController: NSObject, ObservableObject, GCKRequestDelegate, GCKS
         }
     }
 
-    func request(_ request: GCKRequest, didAbortWithReason reason: GCKRequestAbortReason) {
+    func request(_ request: GCKRequest, didAbortWith reason: GCKRequestAbortReason) {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.pendingRequest === request else { return }
             self.pendingRequest = nil
