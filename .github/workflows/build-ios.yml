@@ -1,0 +1,47 @@
+name: Build RelayWave for iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Check Swift core
+        run: swift test --package-path Core
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Resolve Cast SDK
+        run: xcodebuild -resolvePackageDependencies -project RelayWave.xcodeproj -scheme RelayWave
+      - name: Build unsigned iPhone app
+        run: |
+          set -o pipefail
+          xcodebuild -project RelayWave.xcodeproj -scheme RelayWave -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "${RUNNER_TEMP}/relaywave-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee "${RUNNER_TEMP}/relaywave-build.log"
+      - name: Package IPA
+        run: |
+          mkdir -p dist staging/Payload
+          ditto "${RUNNER_TEMP}/relaywave-build/Build/Products/Release-iphoneos/RelayWave.app" staging/Payload/RelayWave.app
+          (cd staging && zip -qry ../dist/RelayWave-unsigned.ipa Payload)
+          unzip -t dist/RelayWave-unsigned.ipa
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelayWave-iPhone
+          path: dist/RelayWave-unsigned.ipa
+          if-no-files-found: error
+      - name: Upload compile log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelayWave-build-log
+          path: ${{ runner.temp }}/relaywave-build.log
+          if-no-files-found: ignore
