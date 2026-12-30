@@ -1,6 +1,6 @@
 [package]
 name = "relaywave_engine"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 publish = false
@@ -11,5 +11,8 @@ crate-type = ["staticlib"]
 [dependencies]
 ace-engine = { path = "../../outpace-upstream/crates/ace-engine", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net"] }
+
+axum = "0.8"
+reqwest = { version = "0.13", default-features = false }
 
 [workspace]

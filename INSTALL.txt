@@ -1,0 +1,27 @@
+RelayWave Lab 2.0.1 — Direct AirPlay video experiment
+
+1. Close the app on your iPhone.
+2. Open your existing acestream-ios clone in GitHub Desktop.
+3. Extract this archive. Copy the EmbeddedLab folder into your repository root,
+   merging folders and replacing the matching files. Keep the other source
+   files (especially the App/Assets.xcassets directory and .github/workflows).
+4. Commit and push.
+5. Open:
+   https://github.com/saltmanden/acestream-ios/actions/workflows/build-outpace-ios.yml
+   Click Run workflow, choose main (or the branch where you pushed the update),
+   and start a NEW run.
+6. On success, download RelayWave-2.0-Outpace-Lab and install the new IPA via
+   Sideloadly using the same bundle ID/Apple ID as the existing Lab app.
+
+On your phone:
+- Connect the iPhone and TV to your trusted home Wi-Fi.
+- Start engine.
+- Enable AirPlay video mode BEFORE pressing Play.
+- Play your authorized Ace Stream, then tap the AirPlay control on the VIDEO player.
+- Keep the app open, and allow local-network access when requested.
+- If the TV still plays only audio, report the external video indicator, the
+  Wi-Fi receiver request count, and your TV model.
+
+This ZIP contains project source, not a downloadable Windows executable or a
+precompiled iPhone app. The new implementation has not yet been compiled or
+tested on an iPhone. The update does not replace your build workflow.

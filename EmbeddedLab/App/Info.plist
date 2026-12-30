@@ -20,6 +20,6 @@
     <key>NSAllowsArbitraryLoadsInMedia</key><true/>
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>RelayWave uses local network access to connect to media and AirPlay devices.</string>
+  <string>RelayWave uses your trusted Wi-Fi network to deliver the currently selected video and audio to AirPlay devices when you enable AirPlay video mode.</string>
 </dict>
 </plist>
