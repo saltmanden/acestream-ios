@@ -1,0 +1,94 @@
+name: Build RelayWave 2.0 Outpace Lab
+on:
+  workflow_dispatch:
+  push:
+    branches: [outpace-ios]
+    paths:
+      - "EmbeddedLab/**"
+      - ".github/workflows/build-outpace-ios.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - name: Check out RelayWave
+        uses: actions/checkout@v4
+      - name: Check out pinned Outpace source
+        uses: actions/checkout@v4
+        with:
+          repository: outpace-stream/outpace-engine
+          ref: v1.6.0
+          path: outpace-upstream
+          persist-credentials: false
+      - name: Record toolchain and upstream revision
+        run: |
+          xcodebuild -version
+          rustup update stable --no-self-update
+          rustup target add aarch64-apple-ios --toolchain stable
+          rustc +stable --version
+          git -C outpace-upstream rev-parse HEAD | tee "${RUNNER_TEMP}/outpace-revision.txt"
+      - name: Compile embedded Rust engine for physical iPhone
+        working-directory: EmbeddedLab/Bridge
+        run: |
+          set -o pipefail
+          export IPHONEOS_DEPLOYMENT_TARGET=16.0
+          export CARGO_TERM_COLOR=never
+          export SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
+          cp ../../outpace-upstream/Cargo.lock Cargo.lock
+          cargo +stable rustc --release --target aarch64-apple-ios --lib -- --print native-static-libs 2>&1 | tee "${RUNNER_TEMP}/outpace-rust.log"
+          cp target/aarch64-apple-ios/release/librelaywave_engine.a ../Native/
+          xcrun lipo -info ../Native/librelaywave_engine.a | tee "${RUNNER_TEMP}/outpace-architecture.txt"
+          flags="$(sed -n 's/^note: native-static-libs: //p' "${RUNNER_TEMP}/outpace-rust.log" | tail -n 1)"
+          test -n "$flags" || { echo "Rust did not report native linker flags"; exit 1; }
+          printf '%s\n' "$flags" > "${RUNNER_TEMP}/outpace-link-flags.txt"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the separate Lab project
+        working-directory: EmbeddedLab
+        run: xcodegen generate
+      - name: Link unsigned iPhone app
+        working-directory: EmbeddedLab
+        run: |
+          set -o pipefail
+          flags="$(cat "${RUNNER_TEMP}/outpace-link-flags.txt")"
+          xcodebuild -project RelayWaveLab.xcodeproj -scheme RelayWaveLab -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "${RUNNER_TEMP}/relaywave-lab" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            "OTHER_LDFLAGS=-lrelaywave_engine $flags" build 2>&1 | tee "${RUNNER_TEMP}/outpace-xcode.log"
+      - name: Package actual unsigned application
+        run: |
+          mkdir -p dist staging/Payload
+          ditto "${RUNNER_TEMP}/relaywave-lab/Build/Products/Release-iphoneos/RelayWaveLab.app" staging/Payload/RelayWaveLab.app
+          xcrun lipo -info staging/Payload/RelayWaveLab.app/RelayWaveLab
+          (cd staging && zip -qry ../dist/RelayWave-Lab-2.0-unsigned.ipa Payload)
+          unzip -t dist/RelayWave-Lab-2.0-unsigned.ipa
+      - name: Package corresponding source and lockfile
+        run: |
+          mkdir -p source-bundle/outpace-upstream source-bundle/EmbeddedLab
+          git -C outpace-upstream archive HEAD | tar -xf - -C source-bundle/outpace-upstream
+          cp EmbeddedLab/project.yml EmbeddedLab/README.md source-bundle/EmbeddedLab/
+          cp -R EmbeddedLab/App source-bundle/EmbeddedLab/
+          mkdir -p source-bundle/EmbeddedLab/Bridge/src source-bundle/EmbeddedLab/Native source-bundle/.github/workflows
+          cp EmbeddedLab/Bridge/Cargo.toml EmbeddedLab/Bridge/Cargo.lock source-bundle/EmbeddedLab/Bridge/
+          cp EmbeddedLab/Bridge/src/lib.rs source-bundle/EmbeddedLab/Bridge/src/
+          cp EmbeddedLab/Native/RelayEngine.h source-bundle/EmbeddedLab/Native/
+          cp .github/workflows/build-outpace-ios.yml source-bundle/.github/workflows/
+          cp "${RUNNER_TEMP}/outpace-revision.txt" source-bundle/
+          (cd source-bundle && zip -qry ../dist/RelayWave-Lab-source.zip .)
+      - name: Upload unsigned IPA and matching source
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelayWave-2.0-Outpace-Lab
+          path: dist/
+          if-no-files-found: error
+      - name: Upload diagnostic files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelayWave-2.0-build-diagnostics
+          path: |
+            ${{ runner.temp }}/outpace-*.log
+            ${{ runner.temp }}/outpace-*.txt
+          if-no-files-found: ignore
