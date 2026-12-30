@@ -19,9 +19,42 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: outpace-stream/outpace-engine
-          ref: v1.6.0
+          ref: 72d3ebad76a6b948424f3ddca62e444ef274af11
           path: outpace-upstream
           persist-credentials: false
+      - name: Enable the explicit shutdown API for iOS
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          root = Path("outpace-upstream/crates/ace-engine/src")
+          edits = [
+              (
+                  root / "runtime.rs",
+                  '#[cfg(windows)]\npub async fn serve_http_with_shutdown(',
+                  '#[cfg(any(windows, target_os = "ios"))]\npub async fn serve_http_with_shutdown(',
+              ),
+              (
+                  root / "runtime/hangup.rs",
+                  '    #[cfg(any(test, not(unix)))]\n    pub(super) fn none()',
+                  '    #[cfg(any(test, not(unix), target_os = "ios"))]\n    pub(super) fn none()',
+              ),
+          ]
+
+          # Validate both exact source guards before writing anything. Do not silently
+          # patch unrelated functions if the upstream source changes.
+          updated = []
+          for path, old, new in edits:
+              original = path.read_text(encoding="utf-8")
+              if original.count(old) != 1:
+                  raise SystemExit(f"Unexpected upstream source: {path}")
+              updated.append((path, original.replace(old, new, 1)))
+          for path, content in updated:
+              path.write_text(content, encoding="utf-8")
+              print(f"Enabled iOS API: {path}")
+          PYTHON
+          git -C outpace-upstream diff --check
+          git -C outpace-upstream diff -- crates/ace-engine/src/runtime.rs crates/ace-engine/src/runtime/hangup.rs | tee "${RUNNER_TEMP}/outpace-ios.patch"
       - name: Record toolchain and upstream revision
         run: |
           xcodebuild -version
@@ -68,6 +101,10 @@ jobs:
         run: |
           mkdir -p source-bundle/outpace-upstream source-bundle/EmbeddedLab
           git -C outpace-upstream archive HEAD | tar -xf - -C source-bundle/outpace-upstream
+          # Preserve the actual modified upstream sources, not just the unpatched tag.
+          cp outpace-upstream/crates/ace-engine/src/runtime.rs source-bundle/outpace-upstream/crates/ace-engine/src/runtime.rs
+          cp outpace-upstream/crates/ace-engine/src/runtime/hangup.rs source-bundle/outpace-upstream/crates/ace-engine/src/runtime/hangup.rs
+          cp "${RUNNER_TEMP}/outpace-ios.patch" source-bundle/
           cp EmbeddedLab/project.yml EmbeddedLab/README.md source-bundle/EmbeddedLab/
           cp -R EmbeddedLab/App source-bundle/EmbeddedLab/
           mkdir -p source-bundle/EmbeddedLab/Bridge/src source-bundle/EmbeddedLab/Native source-bundle/.github/workflows
@@ -91,4 +128,5 @@ jobs:
           path: |
             ${{ runner.temp }}/outpace-*.log
             ${{ runner.temp }}/outpace-*.txt
+            ${{ runner.temp }}/outpace-*.patch
           if-no-files-found: ignore
